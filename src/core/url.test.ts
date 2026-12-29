@@ -284,6 +284,22 @@ describe('the value checks of json and base64 (#308)', () => {
         { filterType: 'custom', type: 'inRange', filter: 50, filterTo: 20 }
       ],
       [
+        'a custom filter with conditions of its own',
+        {
+          filterType: 'custom',
+          operator: 'AND',
+          conditions: [{ filterType: 'date', type: 'equals', dateFrom: {} }]
+        }
+      ],
+      [
+        'combined conditions with a filter option of its own',
+        {
+          filterType: 'text',
+          operator: 'AND',
+          conditions: [{ filterType: 'text', type: 'mine', filter: { a: 1 } }]
+        }
+      ],
+      [
         'a text filter with a field of its own (#282 review)',
         {
           filterType: 'text',
@@ -381,6 +397,56 @@ describe('the value checks of json and base64 (#308)', () => {
       [
         'a boolean as a text',
         { filterType: 'text', type: 'contains', filter: true },
+        'INVALID_PARAM'
+      ],
+      // AG Grid throws on each later filter change for these dates
+      [
+        'an object as the date of a condition',
+        {
+          filterType: 'date',
+          operator: 'AND',
+          conditions: [
+            { filterType: 'date', type: 'greaterThan', dateFrom: '2024-01-01' },
+            { filterType: 'date', type: 'equals', dateFrom: {} }
+          ]
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as the date of a condition with no filterType',
+        {
+          filterType: 'date',
+          operator: 'AND',
+          conditions: [{ type: 'equals', dateFrom: {} }]
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'a number as the date of condition2',
+        {
+          filterType: 'date',
+          operator: 'OR',
+          condition1: { filterType: 'date', type: 'blank' },
+          condition2: { filterType: 'date', type: 'equals', dateFrom: 5 }
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as the number of a condition',
+        {
+          filterType: 'number',
+          operator: 'AND',
+          conditions: [{ filterType: 'number', type: 'equals', filter: {} }]
+        },
+        'INVALID_NUMBER'
+      ],
+      [
+        'a boolean as the text of a condition',
+        {
+          filterType: 'text',
+          operator: 'AND',
+          conditions: [{ filterType: 'text', type: 'contains', filter: true }]
+        },
         'INVALID_PARAM'
       ]
     ])('drops a column with %s (#282 review)', (_label, model, code) => {

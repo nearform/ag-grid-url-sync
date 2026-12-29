@@ -20,7 +20,12 @@ import { reportIssue, rethrowIfThrown, toIssue } from '../issues.js'
 import { ColumnFilterSchema, JsonObjectSchema } from '../schemas.js'
 import { convertToAGGridFilter, fromGridModel } from '../grid-integration.js'
 import type { ColumnModel } from '../schemas.js'
-import { filterTypeOf, hasFilterValues, isColumnModel } from '../schemas.js'
+import {
+  conditionsOf,
+  filterTypeOf,
+  hasFilterValues,
+  isColumnModel
+} from '../schemas.js'
 import {
   columnTexts,
   heldColumns,
@@ -88,6 +93,21 @@ function valueKindIssue(column: string, model: ColumnModel): URLSyncError {
 }
 
 /**
+ * Whether each combined condition of a built-in filter has values of a kind
+ * that its filter has. AG Grid throws for a date that is not a string, and
+ * then on each later filter change of any column (#282 review). A condition
+ * with a filter option of its own is not checked.
+ */
+function hasConditionValues(model: ColumnModel): boolean {
+  return conditionsOf(model).every(item => {
+    // The conditions have the type of their filter
+    const condition = { ...item, filterType: model.filterType }
+
+    return !isSimpleKind(condition) || hasFilterValues(condition)
+  })
+}
+
+/**
  * The issue that the individual codec gives for the values of a column
  * model, or undefined when it takes them. The model is read as the
  * individual codec reads a grid model, and then its values get the checks
@@ -120,10 +140,11 @@ function valueIssue(
  * codec rejects removed (#308). Only a built-in text, number or date filter
  * with one condition is checked, with the rules of `individual()`: a number
  * is a finite number that is not rounded, a date is a real `YYYY-MM-DD`
- * date, and a range is in order. Set, multi, custom and combined models are
- * kept as they are. Each dropped column is reported through
- * `config.onParseError` with the code and the column that `individual()`
- * gives, wrapped in `InvalidSerializationError(format, cause)`.
+ * date, and a range is in order. Combined conditions are checked only for the
+ * kind of each value. Set, multi and custom models are kept as they are. Each
+ * dropped column is reported through `config.onParseError` with the code and
+ * the column that `individual()` gives, wrapped in
+ * `InvalidSerializationError(format, cause)`.
  */
 function dropInvalidValues(
   model: FilterModel,
@@ -133,9 +154,13 @@ function dropInvalidValues(
   const cfg = resolveOptions(config)
 
   const kept = Object.entries(model).filter(([column, entry]) => {
-    if (!isColumnModel(entry) || !isSimpleKind(entry)) return true
+    if (!isColumnModel(entry)) return true
 
-    const issue = valueIssue(column, entry, cfg)
+    const issue = isSimpleKind(entry)
+      ? valueIssue(column, entry, cfg)
+      : hasConditionValues(entry)
+        ? undefined
+        : valueKindIssue(column, entry)
 
     if (issue) reportIssue(cfg, new InvalidSerializationError(format, issue))
 

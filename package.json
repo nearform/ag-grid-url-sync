@@ -136,7 +136,7 @@
     {
       "name": "ag-grid-url-sync/react (bundled, react external)",
       "path": "./dist/react/index.js",
-      "limit": "17.6 KiB",
+      "limit": "17.7 KiB",
       "gzip": true,
       "ignore": [
         "react"

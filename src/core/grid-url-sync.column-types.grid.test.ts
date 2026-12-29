@@ -608,6 +608,117 @@ describe('createGridUrlSync: a text filter on a number or date column (#307)', (
       created: { filterType: 'date', type: 'blank' }
     })
   })
+
+  const BLANK = { filterType: 'text', type: 'blank' }
+  const NOT_BLANK = { filterType: 'text', type: 'notBlank' }
+
+  // `condition1` and `condition2` are the older form of `conditions`
+  it.each([
+    ['conditions', { conditions: [BLANK, NOT_BLANK] }],
+    ['condition1 and condition2', { condition1: BLANK, condition2: NOT_BLANK }]
+  ])(
+    'does not check a text blank or notBlank in %s (#282 review)',
+    (_name, combined) => {
+      const api = typedGrid()
+      const setFilterModel = vi.spyOn(api, 'setFilterModel')
+      const sync = createGridUrlSync({ api, applyUrlOnCreate: false })
+      const model = { age: { filterType: 'text', operator: 'OR', ...combined } }
+
+      const { issues } = sync.applyFilters(model)
+
+      expect(issues).toEqual([])
+      expect(setFilterModel).toHaveBeenCalledWith(model)
+    }
+  )
+
+  it('reports combined conditions when one of them has a text value', () => {
+    const api = typedGrid()
+    const sync = createGridUrlSync({ api, applyUrlOnCreate: false })
+
+    const { issues } = sync.applyFilters({
+      age: {
+        filterType: 'text',
+        operator: 'AND',
+        conditions: [
+          { filterType: 'text', type: 'notBlank' },
+          { filterType: 'text', type: 'contains', filter: '3' }
+        ]
+      }
+    })
+
+    expect(issues).toMatchObject([{ code: 'TYPE_MISMATCH', column: 'age' }])
+    expect(api.getFilterModel()).toEqual({})
+  })
+})
+
+describe('createGridUrlSync: a number or date filter on a custom filter (#282 review)', () => {
+  const NUMBER = { filterType: 'number', type: 'greaterThan', filter: 5 }
+
+  const DATE = {
+    filterType: 'date',
+    type: 'greaterThan',
+    dateFrom: '2024-01-01',
+    dateTo: null
+  }
+
+  /** A grid with one column that has the given filter */
+  const gridWith = (colDef: ColDef) =>
+    createRealGrid({
+      components: { anyFilter: AnyFilter },
+      columnDefs: [{ field: 'zip', ...colDef }],
+      rowData: ROWS
+    })
+
+  describe.each<[string, ColDef]>([
+    ['a component class', { filter: AnyFilter }],
+    ['a registered component name', { filter: 'anyFilter' }],
+    [
+      'a component on a column of another type',
+      { filter: AnyFilter, cellDataType: 'boolean' }
+    ]
+  ])('%s', (_name, colDef) => {
+    it.each([
+      ['number', NUMBER],
+      ['date', DATE]
+    ])('takes a %s model from applyFilters', (_type, model) => {
+      const api = gridWith(colDef)
+      const setFilterModel = vi.spyOn(api, 'setFilterModel')
+      const sync = createGridUrlSync({ api, applyUrlOnCreate: false })
+
+      expect(sync.applyFilters({ zip: model }).issues).toEqual([])
+      expect(setFilterModel).toHaveBeenCalledWith({ zip: model })
+    })
+
+    it.each([
+      ['number', 'f_zip_gt=5', NUMBER],
+      ['date', 'f_zip_after=2024-01-01', DATE]
+    ])('takes a %s filter from the URL', async (_type, query, model) => {
+      window.history.replaceState(null, '', `/?${query}`)
+      const onIssue = vi.fn<(event: IssueEvent) => void>()
+      const api = gridWith(colDef)
+      const setFilterModel = vi.spyOn(api, 'setFilterModel')
+      createGridUrlSync({ api, onIssue })
+      await settle()
+
+      expect(setFilterModel).toHaveBeenCalledWith({ zip: model })
+      expect(onIssue).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each([
+    ['a text filter', { filter: 'agTextColumnFilter' }],
+    ['the default filter', { filter: true, cellDataType: 'text' }],
+    ['no filter', { cellDataType: 'text' }]
+  ])('still reports TYPE_MISMATCH on a column with %s', (_name, colDef) => {
+    const sync = createGridUrlSync({
+      api: gridWith(colDef),
+      applyUrlOnCreate: false
+    })
+
+    expect(sync.applyFilters({ zip: NUMBER }).issues).toMatchObject([
+      { code: 'TYPE_MISMATCH', column: 'zip' }
+    ])
+  })
 })
 
 describe('createGridUrlSync: a filter on a column that the grid does not have (#312)', () => {

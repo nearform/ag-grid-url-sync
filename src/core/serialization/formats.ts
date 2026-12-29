@@ -8,7 +8,7 @@ import type {
   ResolvedOptions,
   URLSyncError
 } from '../types.js'
-import { InvalidSerializationError } from '../types.js'
+import { InvalidFilterError, InvalidSerializationError } from '../types.js'
 import {
   checkFilterValues,
   parseIndividualParams,
@@ -20,7 +20,7 @@ import { reportIssue, rethrowIfThrown, toIssue } from '../issues.js'
 import { ColumnFilterSchema, JsonObjectSchema } from '../schemas.js'
 import { convertToAGGridFilter, fromGridModel } from '../grid-integration.js'
 import type { ColumnModel } from '../schemas.js'
-import { isColumnModel } from '../schemas.js'
+import { filterTypeOf, hasFilterValues, isColumnModel } from '../schemas.js'
 import {
   columnTexts,
   heldColumns,
@@ -64,6 +64,30 @@ function dropOverLengthTextValues(
 }
 
 /**
+ * The issue for a built-in filter with a value of a kind that no filter has,
+ * for example an object as a number. The read of a grid model takes such a
+ * value as missing, so the individual codec has no issue for it (#282
+ * review).
+ */
+function valueKindIssue(column: string, model: ColumnModel): URLSyncError {
+  const filterType = filterTypeOf(model)
+
+  return new InvalidFilterError(
+    `The ${filterType} filter has a value that is not a ${filterType} (column '${column}')`,
+    undefined,
+    {
+      code:
+        filterType === 'number'
+          ? 'INVALID_NUMBER'
+          : filterType === 'date'
+            ? 'INVALID_DATE'
+            : 'INVALID_PARAM',
+      column
+    }
+  )
+}
+
+/**
  * The issue that the individual codec gives for the values of a column
  * model, or undefined when it takes them. The model is read as the
  * individual codec reads a grid model, and then its values get the checks
@@ -74,6 +98,8 @@ function valueIssue(
   model: ColumnModel,
   options: ResolvedOptions
 ): URLSyncError | undefined {
+  if (!hasFilterValues(model)) return valueKindIssue(column, model)
+
   try {
     // The read throws its issue, so the caller can report it in its own form
     const state = fromGridModel(Object.fromEntries([[column, model]]), {

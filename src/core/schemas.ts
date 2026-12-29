@@ -89,12 +89,13 @@ export const StoredViewsSchema = v.looseObject({
 
 const agGridOperation = v.fallback(v.optional(v.string()), undefined)
 
-const agGridValue = v.fallback(
-  v.optional(v.union([v.string(), v.number(), v.null()])),
-  undefined
-)
+const filterValue = v.optional(v.union([v.string(), v.number(), v.null()]))
 
-const agGridDate = v.fallback(v.optional(v.nullable(v.string())), undefined)
+const dateValue = v.optional(v.nullable(v.string()))
+
+const agGridValue = v.fallback(filterValue, undefined)
+
+const agGridDate = v.fallback(dateValue, undefined)
 
 /** One column of the AG Grid filter model that the library can read */
 export const AgGridFilterSchema = v.variant('filterType', [
@@ -137,6 +138,8 @@ const ColumnModelSchema = v.looseObject({
   filterTo: v.optional(v.unknown()),
   values: v.optional(v.unknown()),
   conditions: v.optional(v.unknown()),
+  condition1: v.optional(v.unknown()),
+  condition2: v.optional(v.unknown()),
   filterModels: v.optional(v.unknown())
 })
 
@@ -152,4 +155,26 @@ export function isColumnModel(value: unknown): value is ColumnModel {
 /** The filter type of a column model, when it is a string */
 export function filterTypeOf(model: ColumnModel): string | undefined {
   return v.is(v.string(), model.filterType) ? model.filterType : undefined
+}
+
+/**
+ * The combined conditions of a column model, or an empty list. AG Grid 31
+ * also takes the older form, `condition1` and `condition2`.
+ */
+export function conditionsOf(model: ColumnModel): ColumnModel[] {
+  const list = Array.isArray(model.conditions) ? model.conditions : []
+
+  return [...list, model.condition1, model.condition2].filter(isColumnModel)
+}
+
+/**
+ * Whether the values of a text, number or date filter are of a kind that AG
+ * Grid gives: a string, a number, or nothing. A date is a string or nothing.
+ * AgGridFilterSchema reads any other value as missing, but AG Grid does not:
+ * it throws for a date that is not a string (#282 review).
+ */
+export function hasFilterValues(model: ColumnModel): boolean {
+  return model.filterType === 'date'
+    ? v.is(dateValue, model.dateFrom) && v.is(dateValue, model.dateTo)
+    : v.is(filterValue, model.filter) && v.is(filterValue, model.filterTo)
 }

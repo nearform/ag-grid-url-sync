@@ -291,6 +291,70 @@ describe('the value checks of json and base64 (#308)', () => {
       ).toEqual({ model: { a: model }, issues: [] })
     })
 
+    // No individual URL can hold such a value. AG Grid throws for a date
+    // that is not a string (#282 review).
+    it.each([
+      [
+        'an object as a number',
+        { filterType: 'number', type: 'equals', filter: {} },
+        'INVALID_NUMBER'
+      ],
+      [
+        'a boolean as a number',
+        { filterType: 'number', type: 'equals', filter: true },
+        'INVALID_NUMBER'
+      ],
+      [
+        'an array as the end of a number range',
+        { filterType: 'number', type: 'inRange', filter: 1, filterTo: [] },
+        'INVALID_NUMBER'
+      ],
+      [
+        'an object as a date',
+        { filterType: 'date', type: 'equals', dateFrom: {} },
+        'INVALID_DATE'
+      ],
+      [
+        'a number as a date',
+        { filterType: 'date', type: 'equals', dateFrom: 5 },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as the end of a date range',
+        {
+          filterType: 'date',
+          type: 'inRange',
+          dateFrom: '2024-01-01',
+          dateTo: {}
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as the date of a blank filter',
+        { filterType: 'date', type: 'blank', dateFrom: {} },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as a text',
+        { filterType: 'text', type: 'contains', filter: {} },
+        'INVALID_PARAM'
+      ],
+      [
+        'a boolean as a text',
+        { filterType: 'text', type: 'contains', filter: true },
+        'INVALID_PARAM'
+      ]
+    ])('drops a column with %s (#282 review)', (_label, model, code) => {
+      expect(
+        read(groupedUrl(format, { ...KEPT, a: model }), {
+          codec: grouped({ format })
+        })
+      ).toEqual({
+        model: KEPT,
+        issues: [{ code, column: 'a', severity: 'warning' }]
+      })
+    })
+
     it('reads a JSON array as no filter, with INVALID_GROUPED', () => {
       const { model, issues } = read(groupedUrl(format, [1, 2]), {
         codec: grouped({ format })

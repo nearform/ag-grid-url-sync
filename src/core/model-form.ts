@@ -177,13 +177,17 @@ function allStrings(value: ColumnModel[string]): string[] {
  * The values of a column model that maxValueLength limits: a text filter's
  * value, a set filter's values, and each string of a custom filter's model,
  * also in conditions and multi filters (#283 review). Dates, numbers and
- * operation names are not limited.
+ * operation names are not limited, and neither is a text filter's value that
+ * a blank operation does not use (#373 review).
  */
 function textValues(model: ColumnModel): string[] {
   if (!BUILT_IN_TYPES.has(model.filterType)) return allStrings(model)
 
   const own =
-    model.filterType === 'text' && v.is(v.string(), model.filter)
+    model.filterType === 'text' &&
+    model.type !== 'blank' &&
+    model.type !== 'notBlank' &&
+    v.is(v.string(), model.filter)
       ? [model.filter]
       : model.filterType === 'set' && Array.isArray(model.values)
         ? model.values.filter(value => v.is(v.string(), value))
@@ -205,21 +209,12 @@ export function columnTexts(entry: FilterModel[string]): string[] {
 
 /**
  * Whether the URL writer keeps a column of the URL form: it leaves out a
- * column with a value over maxValueLength and reports VALUE_TOO_LONG. The
- * individual writer does not check the value of a blank operation
- * (serializeFilters).
+ * column with a value over maxValueLength and reports VALUE_TOO_LONG.
  */
 function fitsValueLength(
   entry: FilterModel[string],
   options: ResolvedOptions
 ): boolean {
-  if (
-    !holdsAnyModel(options) &&
-    (entry.type === 'blank' || entry.type === 'notBlank')
-  ) {
-    return true
-  }
-
   return columnTexts(entry).every(text => text.length <= options.maxValueLength)
 }
 

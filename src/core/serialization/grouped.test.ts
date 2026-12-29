@@ -458,6 +458,41 @@ describe('maxValueLength in json and base64 formats (#213)', () => {
         expect(onParseError).not.toHaveBeenCalled()
       })
 
+      // A blank operation does not use its value (#373 review)
+      it.each<[string, FilterModel[string]]>([
+        ['blank', { filterType: 'text', type: 'blank', filter: long }],
+        ['notBlank', { filterType: 'text', type: 'notBlank', filter: long }],
+        [
+          'a blank condition',
+          {
+            filterType: 'text',
+            operator: 'OR',
+            conditions: [
+              { filterType: 'text', type: 'blank', filter: long },
+              { filterType: 'text', type: 'contains', filter: 'a' }
+            ]
+          }
+        ]
+      ])('keeps %s with a long value that is not used', (_, model) => {
+        const onParseError = vi.fn()
+        const config = createTestConfig({ format, onParseError })
+        const { value } = serializeGrouped({ name: model }, config)
+        expect(decodeRaw(format, value)).toEqual({ name: model })
+        expect(deserializeGrouped(value, format, config)).toEqual({
+          name: model
+        })
+        expect(onParseError).not.toHaveBeenCalled()
+      })
+
+      it('drops a custom filter with a long value and the type blank', () => {
+        const onParseError = vi.fn()
+        const config = createTestConfig({ format, onParseError })
+        const custom = { filterType: 'mine', type: 'blank', filter: long }
+        const { value } = serializeGrouped({ name: custom }, config)
+        expect(decodeRaw(format, value)).toEqual({})
+        expect(onParseError).toHaveBeenCalledTimes(1)
+      })
+
       it('keeps long values when maxValueLength is higher', () => {
         const onParseError = vi.fn()
 

@@ -31,6 +31,7 @@ import {
   heldColumns,
   isSimpleKind,
   modelToState,
+  SIMPLE_TYPES,
   stateToModel
 } from '../model-form.js'
 import { stableJson } from '../stable-json.js'
@@ -93,18 +94,43 @@ function valueKindIssue(column: string, model: ColumnModel): URLSyncError {
 }
 
 /**
- * Whether each combined condition of a built-in filter has values of a kind
- * that its filter has. AG Grid throws for a date that is not a string, and
- * then on each later filter change of any column (#282 review). A condition
- * with a filter option of its own is not checked.
+ * The part of a built-in filter that has a value of the wrong kind, or
+ * undefined: the model, one of its conditions, or a model in a multi filter.
+ * AG Grid throws for a date that is not a string and for conditions that are
+ * not a list of objects, and then on each later filter change of any column
+ * (#282 review). So a date is checked for each operation. A text or number with a
+ * filter option of its own is not checked.
  */
-function hasConditionValues(model: ColumnModel): boolean {
-  return conditionsOf(model).every(item => {
-    // The conditions have the type of their filter
-    const condition = { ...item, filterType: model.filterType }
+function wrongKind(model: ColumnModel): ColumnModel | undefined {
+  const { filterType, conditions, filterModels } = model
 
-    return !isSimpleKind(condition) || hasFilterValues(condition)
-  })
+  if (filterType === 'multi') {
+    return Array.isArray(filterModels)
+      ? firstWrongKind(filterModels.filter(isColumnModel))
+      : undefined
+  }
+
+  if (!SIMPLE_TYPES.has(filterType)) return undefined
+
+  const isChecked = filterType === 'date' || isSimpleKind(model)
+  const list = conditions ?? []
+
+  if (
+    (isChecked && !hasFilterValues(model)) ||
+    !Array.isArray(list) ||
+    !list.every(isColumnModel)
+  ) {
+    return model
+  }
+
+  // The conditions have the type of their filter
+  return firstWrongKind(
+    conditionsOf(model).map(item => ({ ...item, filterType }))
+  )
+}
+
+function firstWrongKind(models: ColumnModel[]): ColumnModel | undefined {
+  return models.map(wrongKind).find(isColumnModel)
 }
 
 /**
@@ -118,7 +144,12 @@ function valueIssue(
   model: ColumnModel,
   options: ResolvedOptions
 ): URLSyncError | undefined {
-  if (!hasFilterValues(model)) return valueKindIssue(column, model)
+  const wrong = wrongKind(model)
+
+  if (wrong) return valueKindIssue(column, wrong)
+
+  // The other checks are for one condition only
+  if (!isSimpleKind(model)) return undefined
 
   try {
     // The read throws its issue, so the caller can report it in its own form
@@ -140,11 +171,11 @@ function valueIssue(
  * codec rejects removed (#308). Only a built-in text, number or date filter
  * with one condition is checked, with the rules of `individual()`: a number
  * is a finite number that is not rounded, a date is a real `YYYY-MM-DD`
- * date, and a range is in order. Combined conditions are checked only for the
- * kind of each value. Set, multi and custom models are kept as they are. Each
- * dropped column is reported through `config.onParseError` with the code and
- * the column that `individual()` gives, wrapped in
- * `InvalidSerializationError(format, cause)`.
+ * date, and a range is in order. Combined conditions and the models of a
+ * multi filter are checked only for the kind of each value. Set and custom
+ * models are kept as they are. Each dropped column is reported through
+ * `config.onParseError` with the code and the column that `individual()`
+ * gives, wrapped in `InvalidSerializationError(format, cause)`.
  */
 function dropInvalidValues(
   model: FilterModel,
@@ -156,11 +187,7 @@ function dropInvalidValues(
   const kept = Object.entries(model).filter(([column, entry]) => {
     if (!isColumnModel(entry)) return true
 
-    const issue = isSimpleKind(entry)
-      ? valueIssue(column, entry, cfg)
-      : hasConditionValues(entry)
-        ? undefined
-        : valueKindIssue(column, entry)
+    const issue = valueIssue(column, entry, cfg)
 
     if (issue) reportIssue(cfg, new InvalidSerializationError(format, issue))
 

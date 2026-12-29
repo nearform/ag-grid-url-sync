@@ -300,6 +300,26 @@ describe('the value checks of json and base64 (#308)', () => {
         }
       ],
       [
+        'a date filter option of its own with no date',
+        { filterType: 'date', type: 'mine', dateFrom: null, dateTo: null }
+      ],
+      [
+        'a multi filter',
+        {
+          filterType: 'multi',
+          filterModels: [
+            { filterType: 'date', type: 'equals', dateFrom: '2024-01-01' },
+            { filterType: 'set', values: ['a', null] },
+            { filterType: 'custom', dateFrom: {} },
+            null
+          ]
+        }
+      ],
+      [
+        'a custom filter with conditions that are not a list',
+        { filterType: 'custom', operator: 'AND', conditions: { a: 1 } }
+      ],
+      [
         'a text filter with a field of its own (#282 review)',
         {
           filterType: 'text',
@@ -448,6 +468,72 @@ describe('the value checks of json and base64 (#308)', () => {
           conditions: [{ filterType: 'text', type: 'contains', filter: true }]
         },
         'INVALID_PARAM'
+      ],
+      [
+        'an object as the date of a filter option of its own',
+        { filterType: 'date', type: 'mine', dateFrom: {} },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as the date of a condition with a filter option of its own',
+        {
+          filterType: 'date',
+          operator: 'AND',
+          conditions: [{ filterType: 'date', type: 'mine', dateFrom: {} }]
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as the date in a multi filter',
+        {
+          filterType: 'multi',
+          filterModels: [
+            null,
+            { filterType: 'date', type: 'equals', dateFrom: {} }
+          ]
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'an object as the date of a condition in a multi filter',
+        {
+          filterType: 'multi',
+          filterModels: [
+            {
+              filterType: 'date',
+              operator: 'AND',
+              conditions: [{ filterType: 'date', type: 'equals', dateFrom: {} }]
+            }
+          ]
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'conditions that are not a list',
+        { filterType: 'number', operator: 'AND', conditions: {} },
+        'INVALID_NUMBER'
+      ],
+      [
+        'a null condition',
+        {
+          filterType: 'text',
+          operator: 'AND',
+          conditions: [
+            { filterType: 'text', type: 'contains', filter: 'a' },
+            null
+          ]
+        },
+        'INVALID_PARAM'
+      ],
+      [
+        'a null condition in a multi filter',
+        {
+          filterType: 'multi',
+          filterModels: [
+            { filterType: 'date', operator: 'AND', conditions: [null] }
+          ]
+        },
+        'INVALID_DATE'
       ]
     ])('drops a column with %s (#282 review)', (_label, model, code) => {
       expect(

@@ -218,15 +218,13 @@ describe('Format Serializers', () => {
   describe('JsonSerializer', () => {
     const serializer = new JsonSerializer()
 
-    // #250: each filter is parsed with its schema at the URL boundary
-    it('should drop keys that a filter does not have', () => {
-      const value = JSON.stringify({
+    // 0.5 dropped them (#250). The value now holds any model (#225).
+    it('should keep keys that a built-in filter does not have', () => {
+      const model = {
         name: { filterType: 'text', type: 'contains', filter: 'a', extra: 1 }
-      })
+      }
 
-      expect(serializer.deserialize(value)).toEqual({
-        name: { filterType: 'text', type: 'contains', filter: 'a' }
-      })
+      expect(serializer.deserialize(JSON.stringify(model))).toEqual(model)
     })
 
     it('should keep a column named __proto__ as an own key', () => {
@@ -458,6 +456,41 @@ describe('maxValueLength in json and base64 formats (#213)', () => {
           age
         })
         expect(onParseError).not.toHaveBeenCalled()
+      })
+
+      // A blank operation does not use its value (#373 review)
+      it.each<[string, FilterModel[string]]>([
+        ['blank', { filterType: 'text', type: 'blank', filter: long }],
+        ['notBlank', { filterType: 'text', type: 'notBlank', filter: long }],
+        [
+          'a blank condition',
+          {
+            filterType: 'text',
+            operator: 'OR',
+            conditions: [
+              { filterType: 'text', type: 'blank', filter: long },
+              { filterType: 'text', type: 'contains', filter: 'a' }
+            ]
+          }
+        ]
+      ])('keeps %s with a long value that is not used', (_, model) => {
+        const onParseError = vi.fn()
+        const config = createTestConfig({ format, onParseError })
+        const { value } = serializeGrouped({ name: model }, config)
+        expect(decodeRaw(format, value)).toEqual({ name: model })
+        expect(deserializeGrouped(value, format, config)).toEqual({
+          name: model
+        })
+        expect(onParseError).not.toHaveBeenCalled()
+      })
+
+      it('drops a custom filter with a long value and the type blank', () => {
+        const onParseError = vi.fn()
+        const config = createTestConfig({ format, onParseError })
+        const custom = { filterType: 'mine', type: 'blank', filter: long }
+        const { value } = serializeGrouped({ name: custom }, config)
+        expect(decodeRaw(format, value)).toEqual({})
+        expect(onParseError).toHaveBeenCalledTimes(1)
       })
 
       it('keeps long values when maxValueLength is higher', () => {

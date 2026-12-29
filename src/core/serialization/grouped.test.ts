@@ -218,15 +218,13 @@ describe('Format Serializers', () => {
   describe('JsonSerializer', () => {
     const serializer = new JsonSerializer()
 
-    // #250: each filter is parsed with its schema at the URL boundary
-    it('should drop keys that a filter does not have', () => {
-      const value = JSON.stringify({
+    // 0.5 dropped them (#250). The value now holds any model (#225).
+    it('should keep keys that a built-in filter does not have', () => {
+      const model = {
         name: { filterType: 'text', type: 'contains', filter: 'a', extra: 1 }
-      })
+      }
 
-      expect(serializer.deserialize(value)).toEqual({
-        name: { filterType: 'text', type: 'contains', filter: 'a' }
-      })
+      expect(serializer.deserialize(JSON.stringify(model))).toEqual(model)
     })
 
     it('should keep a column named __proto__ as an own key', () => {

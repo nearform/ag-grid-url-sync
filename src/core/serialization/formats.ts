@@ -167,11 +167,18 @@ function checkedModel(
  * A column of a JSON value as an AG Grid model. A column in the 0.5 form
  * (the library's own filter state, for example `type: 'eq'`) is converted,
  * so old links still open. Where the two forms overlap, they are the same.
+ *
+ * The 0.5 form has no other fields. A column with a field of its own is a
+ * custom model, and the parse would drop that field, so it is kept as it is
+ * (#282 review).
  */
 function fromJsonColumn(column: ColumnModel): ColumnModel | AGGridFilter {
   const old = v.safeParse(ColumnFilterSchema, column)
 
-  return old.success ? convertToAGGridFilter(old.output) : column
+  return old.success &&
+    Object.keys(old.output).length === Object.keys(column).length
+    ? convertToAGGridFilter(old.output)
+    : column
 }
 
 /**

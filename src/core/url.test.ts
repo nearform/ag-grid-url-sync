@@ -512,6 +512,28 @@ describe('the value checks of json and base64 (#308)', () => {
         'conditions that are not a list',
         { filterType: 'number', operator: 'AND', conditions: {} },
         'INVALID_NUMBER'
+      ],
+      [
+        'a null condition',
+        {
+          filterType: 'text',
+          operator: 'AND',
+          conditions: [
+            { filterType: 'text', type: 'contains', filter: 'a' },
+            null
+          ]
+        },
+        'INVALID_PARAM'
+      ],
+      [
+        'a null condition in a multi filter',
+        {
+          filterType: 'multi',
+          filterModels: [
+            { filterType: 'date', operator: 'AND', conditions: [null] }
+          ]
+        },
+        'INVALID_DATE'
       ]
     ])('drops a column with %s (#282 review)', (_label, model, code) => {
       expect(

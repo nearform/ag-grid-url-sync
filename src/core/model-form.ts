@@ -20,7 +20,12 @@ import { readNumber } from './validation.js'
 import type { ColumnModel } from './schemas.js'
 import { conditionsOf, filterTypeOf, isColumnModel } from './schemas.js'
 
-const SIMPLE_TYPES: ReadonlySet<string> = new Set(['text', 'number', 'date'])
+/** The filter types that the individual codec can hold */
+export const SIMPLE_TYPES: ReadonlySet<unknown> = new Set([
+  'text',
+  'number',
+  'date'
+])
 
 /** The AG Grid model of a filter state. It does not call the grid. */
 export function stateToModel(state: FilterState): FilterModel {

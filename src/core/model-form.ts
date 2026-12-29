@@ -18,7 +18,7 @@ import { resolveOptions } from './options.js'
 import { operatorFromAgGrid } from './operators.js'
 import { readNumber } from './validation.js'
 import type { ColumnModel } from './schemas.js'
-import { filterTypeOf, isColumnModel } from './schemas.js'
+import { conditionsOf, filterTypeOf, isColumnModel } from './schemas.js'
 
 const SIMPLE_TYPES: ReadonlySet<string> = new Set(['text', 'number', 'date'])
 
@@ -189,11 +189,13 @@ function textValues(model: ColumnModel): string[] {
         ? model.values.filter(value => v.is(v.string(), value))
         : []
 
-  const nested = [model.conditions, model.filterModels].flatMap(list =>
-    Array.isArray(list) ? list.filter(isColumnModel).flatMap(textValues) : []
-  )
+  const filterModels = Array.isArray(model.filterModels)
+    ? model.filterModels.filter(isColumnModel)
+    : []
 
-  return [...own, ...nested]
+  const nested = [...conditionsOf(model), ...filterModels]
+
+  return [...own, ...nested.flatMap(textValues)]
 }
 
 /** The values of a column's model that maxValueLength limits */

@@ -84,6 +84,29 @@ export function sureColumnType(
   }
 }
 
+/** The names of AG Grid's own filters, for example `agSetColumnFilter` */
+const AG_GRID_FILTER = /^ag[A-Z]\w*ColumnFilter$/
+
+/**
+ * Whether the column has a custom filter: a component, or the name of a
+ * component that the app registered. Its model can have any form, also one
+ * that looks like a number or date filter (#282 review). False for AG Grid's
+ * own filters, `filter: true`, and a column with no filter.
+ */
+export function hasCustomFilter(api: GridApi, column: string): boolean {
+  try {
+    if (!('getColumn' in api)) return false
+
+    const filter: unknown = api.getColumn(column)?.getColDef().filter
+
+    if (v.is(v.string(), filter)) return !AG_GRID_FILTER.test(filter)
+
+    return !v.is(v.nullish(v.boolean()), filter)
+  } catch {
+    return false
+  }
+}
+
 /**
  * AG Grid's default `filterOptions` of each built-in filter (#325). The lists
  * are the same in AG Grid 31 to 36. The date filter has no `lessThanOrEqual`

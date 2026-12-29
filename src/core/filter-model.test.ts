@@ -315,6 +315,32 @@ describe.each(['json', 'base64'] as const)(
           filterType: 'multi',
           filterModels: [null, { filterType: 'set', values: ['x'.repeat(30)] }]
         }
+      ],
+      [
+        'a text value in condition1',
+        {
+          filterType: 'text',
+          operator: 'AND',
+          condition1: {
+            filterType: 'text',
+            type: 'contains',
+            filter: 'x'.repeat(30)
+          },
+          condition2: { filterType: 'text', type: 'contains', filter: 'a' }
+        }
+      ],
+      [
+        'a text value in condition2',
+        {
+          filterType: 'text',
+          operator: 'OR',
+          condition1: { filterType: 'text', type: 'contains', filter: 'a' },
+          condition2: {
+            filterType: 'text',
+            type: 'contains',
+            filter: 'x'.repeat(30)
+          }
+        }
       ]
     ])('drops a column with %s over the limit', (_name, column) => {
       const onParseError = vi.fn<(error: Error) => void>()

@@ -19,6 +19,7 @@ import type { ColumnModel } from './schemas.js'
 import {
   AgGridFilterSchema,
   JsonObjectSchema,
+  conditionsOf,
   filterTypeOf,
   isColumnModel
 } from './schemas.js'
@@ -28,6 +29,7 @@ import { resolveOptions } from './options.js'
 import {
   columnOperations,
   gridColumnType,
+  hasCustomFilter,
   isUnknownColumn,
   sureColumnType
 } from './column-types.js'
@@ -356,20 +358,21 @@ export function convertToAGGridFilter(filter: ColumnFilter): AGGridFilter {
  * Whether the operation of a text filter takes no value: `blank` and
  * `notBlank`, which are the AG Grid names and the internal ids
  */
-function takesNoValue(operation: string | undefined): boolean {
+function takesNoValue(operation: string): boolean {
   return operatorFromAgGrid('text', operation)?.arity === 0
 }
 
 /**
  * The filter type that a column takes, or null when the filter is not
- * checked. A number or date filter is checked on each column.
+ * checked. A number or date filter is checked on each column, but not on a
+ * custom filter component, which can take any model (#282 review).
  *
  * A text filter is checked only on a column whose filter takes only numbers
  * or dates (#307). AG Grid changes the text model there: `contains 3` becomes
  * `equals 3` or is dropped, and `equals '31'` compares a string. A custom
  * filter component can take a text model, so it is not checked. A text
- * `blank` or `notBlank` is not checked: it has no value, and AG Grid's number
- * and date filters read it (#260).
+ * `blank` or `notBlank` is not checked, also as combined conditions: it has
+ * no value, and AG Grid's number and date filters read it (#260).
  *
  * Null while AG Grid has not inferred the column type: there is nothing to
  * check against, and AG Grid defers the model until it knows (#224). Other
@@ -379,15 +382,17 @@ function expectedType(
   gridApi: GridApi,
   column: string,
   filterType: string | undefined,
-  operation: string | undefined
+  operations: readonly string[]
 ): FilterType | null {
   if (filterType === 'text') {
-    if (takesNoValue(operation)) return null
+    if (operations.length > 0 && operations.every(takesNoValue)) return null
 
     return sureColumnType(gridApi, column) ?? null
   }
 
   if (filterType !== 'number' && filterType !== 'date') return null
+
+  if (hasCustomFilter(gridApi, column)) return null
 
   const columnType = gridColumnType(gridApi, column)
 
@@ -406,16 +411,17 @@ function unknownColumn(column: string): InvalidFilterError {
 }
 
 /**
- * TYPE_MISMATCH when a filter is on a column of another type. The operation
- * is the filter's `type`: an AG Grid name or an internal id.
+ * TYPE_MISMATCH when a filter is on a column of another type. The operations
+ * are the filter's `type`, or the `type` of each of its combined conditions:
+ * AG Grid names or internal ids.
  */
 function typeMismatch(
   gridApi: GridApi,
   column: string,
   filterType: string | undefined,
-  operation: string | undefined
+  operations: readonly string[]
 ): InvalidFilterError | null {
-  const expected = expectedType(gridApi, column, filterType, operation)
+  const expected = expectedType(gridApi, column, filterType, operations)
 
   if (expected === null || filterType === expected) return null
 
@@ -438,9 +444,8 @@ const SIMPLE_FILTER_TYPES: ReadonlySet<unknown> = new Set([
  * being edited, so it has no operation (#260).
  */
 function modelOperations(model: ColumnModel): string[] {
-  const parts = Array.isArray(model.conditions)
-    ? model.conditions.filter(condition => isColumnModel(condition))
-    : [model]
+  const conditions = conditionsOf(model)
+  const parts = conditions.length > 0 ? conditions : [model]
 
   return parts.flatMap(part => (v.is(v.string(), part.type) ? [part.type] : []))
 }
@@ -505,15 +510,11 @@ export function checkColumnTypes(
     // review)
     if (!isColumnModel(entry)) return true
 
-    const operation = v.is(v.string(), entry['type'])
-      ? entry['type']
-      : undefined
-
     const mismatch = typeMismatch(
       gridApi,
       column,
       filterTypeOf(entry),
-      operation
+      modelOperations(entry)
     )
 
     const issue = mismatch ?? unsupportedOperation(gridApi, column, entry)
@@ -546,12 +547,9 @@ export function toGridModel(
     // A JavaScript caller can pass anything here
     if (!v.is(JsonObjectSchema, filter)) continue
 
-    const mismatch = typeMismatch(
-      gridApi,
-      column,
-      filter.filterType,
+    const mismatch = typeMismatch(gridApi, column, filter.filterType, [
       filter.type
-    )
+    ])
 
     if (mismatch) {
       reportIssue(resolved, mismatch)

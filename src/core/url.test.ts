@@ -303,6 +303,24 @@ describe('the value checks of json and base64 (#308)', () => {
       [
         'a 0.5 operation name with a field of its own (#282 review)',
         { filterType: 'text', type: 'eq', filter: 'a', caseSensitive: true }
+      ],
+      [
+        'a text filter with a filterTo of its own (#373 review)',
+        {
+          filterType: 'text',
+          type: 'contains',
+          filter: 'a',
+          filterTo: { custom: true }
+        }
+      ],
+      [
+        'a number filter with a filterTo that it does not use (#373 review)',
+        {
+          filterType: 'number',
+          type: 'equals',
+          filter: 1,
+          filterTo: { custom: true }
+        }
       ]
     ])('keeps %s as it is, with no issue', (_label, model) => {
       expect(

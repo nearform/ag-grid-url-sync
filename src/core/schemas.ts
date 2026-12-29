@@ -171,10 +171,12 @@ export function conditionsOf(model: ColumnModel): ColumnModel[] {
  * Whether the values of a text, number or date filter are of a kind that AG
  * Grid gives: a string, a number, or nothing. A date is a string or nothing.
  * AgGridFilterSchema reads any other value as missing, but AG Grid does not:
- * it throws for a date that is not a string (#282 review).
+ * it throws for a date that is not a string (#282 review). Only `inRange`
+ * uses `filterTo`, so for another operation it can be any value (#373 review).
  */
 export function hasFilterValues(model: ColumnModel): boolean {
   return model.filterType === 'date'
     ? v.is(dateValue, model.dateFrom) && v.is(dateValue, model.dateTo)
-    : v.is(filterValue, model.filter) && v.is(filterValue, model.filterTo)
+    : v.is(filterValue, model.filter) &&
+        (model.type !== 'inRange' || v.is(filterValue, model.filterTo))
 }

@@ -135,8 +135,10 @@ export function startWrite(own: OwnWrite | null, kind: WriteKind): OwnWrite {
 
 /** After the sync's setFilterModel returns. `landed`: the write is on the grid now. */
 export function settleWrite(own: OwnWrite | null, call: AfterCall): Settled {
-  // The grid threw, so nothing was written
-  if (call.failed) return { own: null, landed: false }
+  // The grid threw. The record is the write of the model from before (#376).
+  if (call.failed) {
+    return { own: own?.phase === 'landed' ? own : null, landed: false }
+  }
 
   // An event inside the call landed it
   if (own?.phase === 'landed') {

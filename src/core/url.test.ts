@@ -526,6 +526,36 @@ describe('the value checks of json and base64 (#308)', () => {
         'INVALID_PARAM'
       ],
       [
+        'null conditions',
+        { filterType: 'text', operator: 'OR', conditions: null },
+        'INVALID_PARAM'
+      ],
+      [
+        'null conditions in a multi filter',
+        {
+          filterType: 'multi',
+          filterModels: [
+            { filterType: 'date', operator: 'AND', conditions: null }
+          ]
+        },
+        'INVALID_DATE'
+      ],
+      [
+        'null filter models in a multi filter',
+        { filterType: 'multi', filterModels: null },
+        'INVALID_PARAM'
+      ],
+      [
+        'filter models that are not a list in a multi filter',
+        { filterType: 'multi', filterModels: {} },
+        'INVALID_PARAM'
+      ],
+      [
+        'a filter model that is not an object in a multi filter',
+        { filterType: 'multi', filterModels: [null, 'bad'] },
+        'INVALID_PARAM'
+      ],
+      [
         'a null condition in a multi filter',
         {
           filterType: 'multi',

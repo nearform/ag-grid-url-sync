@@ -79,7 +79,7 @@ function valueKindIssue(column: string, model: ColumnModel): URLSyncError {
   const filterType = filterTypeOf(model)
 
   return new InvalidFilterError(
-    `The ${filterType} filter has a value that is not a ${filterType} (column '${column}')`,
+    `The ${filterType} filter has a value of the wrong kind (column '${column}')`,
     undefined,
     {
       code:
@@ -98,27 +98,29 @@ function valueKindIssue(column: string, model: ColumnModel): URLSyncError {
  * undefined: the model, one of its conditions, or a model in a multi filter.
  * AG Grid throws for a date that is not a string and for conditions that are
  * not a list of objects, and then on each later filter change of any column
- * (#282 review). So a date is checked for each operation. A text or number with a
- * filter option of its own is not checked.
+ * (#282 review). So a date is checked for each operation. A text or number
+ * with a filter option of its own is not checked.
  */
 function wrongKind(model: ColumnModel): ColumnModel | undefined {
-  const { filterType, conditions, filterModels } = model
+  const { filterType, conditions = [], filterModels = [] } = model
 
   if (filterType === 'multi') {
-    return Array.isArray(filterModels)
-      ? firstWrongKind(filterModels.filter(isColumnModel))
-      : undefined
+    if (!Array.isArray(filterModels)) return model
+
+    // Null is a filter of the multi filter that is not active
+    const active = filterModels.filter(item => item !== null)
+
+    return active.every(isColumnModel) ? firstWrongKind(active) : model
   }
 
   if (!SIMPLE_TYPES.has(filterType)) return undefined
 
   const isChecked = filterType === 'date' || isSimpleKind(model)
-  const list = conditions ?? []
 
   if (
     (isChecked && !hasFilterValues(model)) ||
-    !Array.isArray(list) ||
-    !list.every(isColumnModel)
+    !Array.isArray(conditions) ||
+    !conditions.every(isColumnModel)
   ) {
     return model
   }

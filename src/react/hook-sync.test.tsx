@@ -122,7 +122,8 @@ describe('useGridUrlSync: start and stop (#226)', () => {
     rerender()
     await waitForEffects()
 
-    expect(grid.api.setFilterModel).toHaveBeenCalledTimes(1)
+    // The failed write, and the write of the model from before (#376)
+    expect(grid.api.setFilterModel).toHaveBeenCalledTimes(2)
     expect(issuesOf(onIssue)).toEqual([['GRID_ERROR', 'url']])
     expect(onIssue.mock.calls[0]?.[0].issue.cause).toBe(failure)
   })

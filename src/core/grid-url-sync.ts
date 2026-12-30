@@ -237,6 +237,8 @@ export function createSync(
   let state: FilterModel = {}
   // Whether the grid has a filter, also one that the URL does not hold (#315)
   let hasFilters = false
+  // Whether the last read of the grid threw (#374)
+  let readFailed = false
   let url = ''
   let applyIssues: readonly URLSyncError[] = NO_ISSUES
   let readIssues: readonly URLSyncError[] = NO_ISSUES
@@ -401,19 +403,25 @@ export function createSync(
    */
   function readGridIssues(): URLSyncError[] {
     const call = startCall('grid', 'collect')
-    let model: FilterModel | null = null
+    let model: FilterModel | null | undefined
 
     try {
       // AG Grid can hand back null despite the declared return type
-      model = api.getFilterModel()
+      model = api.getFilterModel() ?? null
     } catch (cause) {
       fail(call, cause, 'GRID_ERROR')
     }
 
-    hasFilters = Object.keys(model ?? {}).length > 0
+    // A failed read is not a grid with no filters: the last known filters
+    // stay, in the snapshot and in the address bar (#374)
+    readFailed = model === undefined
 
-    // A column that the codec cannot hold is an issue of the read (#225)
-    state = urlFormOf(model, call.options)
+    if (model !== undefined) {
+      hasFilters = Object.keys(model ?? {}).length > 0
+
+      // A column that the codec cannot hold is an issue of the read (#225)
+      state = urlFormOf(model, call.options)
+    }
 
     url = hasWindow()
       ? writeUrlFilters(window.location.href, state, call.options)
@@ -569,6 +577,9 @@ export function createSync(
     // A newer write wins over a URL that waits for the row data
     unpark()
 
+    const before = liveModel()
+    const heldBefore = held
+
     // Before the call, so an event inside it is known as ours (#273). A
     // pending write stays known: a deferred grid lands it first.
     own = startWrite(own, kind)
@@ -583,11 +594,36 @@ export function createSync(
 
       return true
     } catch (cause) {
-      own = null
+      own = restoreModel(before, kind)
+      held = heldBefore
       fail(call, cause, 'GRID_ERROR')
 
       return false
     }
+  }
+
+  /**
+   * Puts back the model from before a write that the grid threw for. AG Grid
+   * can keep the bad model, and then each later filter change throws (#376).
+   * Gives the record of this write: its late filterChanged is an echo, not a
+   * user change. Null when the grid cannot take or give the model.
+   */
+  function restoreModel(
+    before: FilterModel | null,
+    kind: WriteKind
+  ): OwnWrite | null {
+    if (before === null) return null
+
+    try {
+      api.setFilterModel(before)
+    } catch {
+      // The caller reports the error of the first write
+      return null
+    }
+
+    const key = liveKey(kind)
+
+    return key === null ? null : { phase: 'landed', kind, key }
   }
 
   /**
@@ -1021,6 +1057,15 @@ export function createSync(
     }
 
     const found = readGridIssues()
+
+    // Not known what changed: the view and the address bar stay (#374)
+    if (readFailed) {
+      for (const issue of found) emit(issue, 'grid')
+
+      publish()
+
+      return
+    }
 
     if (showsHeld()) {
       // The grid's own filters from create: the create's write, with no

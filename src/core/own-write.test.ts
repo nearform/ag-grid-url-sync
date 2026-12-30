@@ -43,6 +43,15 @@ describe('settleWrite', () => {
     expect(result).toEqual({ own: null, landed: false })
   })
 
+  it('keeps the record of the write back when the grid threw (#376)', () => {
+    const own = { phase: 'landed', kind: 'url', key: 'kjo' } as const
+
+    expect(settleWrite(own, { ...after, failed: true })).toEqual({
+      own,
+      landed: false
+    })
+  })
+
   it('lands when an event inside the call landed it', () => {
     const result = settleWrite(
       { phase: 'landed', kind: 'url', key: 'kjo' },

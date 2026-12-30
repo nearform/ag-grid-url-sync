@@ -560,6 +560,8 @@ The library never writes to the console. Each issue goes to `onIssue` one time, 
 
 The codes with the severity `'warning'` are data issues: a filter that is dropped or is not valid. The library skips that filter and keeps the others. The codes with the severity `'error'` are operations that failed.
 
+A `GRID_ERROR` does not lose the filters (#374, #376). When AG Grid cannot apply a model, such as one from a malformed link, the sync writes the model from before back to the grid. When AG Grid cannot give its model, the snapshot and the address bar keep the last known filters.
+
 `source` tells where the work started: `'url'` (the sync read the address bar, on create or on `popstate`), `'grid'` (the sync read the grid after a filter change) or `'api'` (a method that the app called, or a pure URL function).
 
 Every error is a `URLSyncError`. The classes `InvalidFilterError`, `InvalidDateError`, `InvalidURLError` and `InvalidSerializationError` are subclasses of it, so an `instanceof` check works.
@@ -797,7 +799,7 @@ Rules for the vanilla API:
 - **A hand edit does not make a view active.** If the user types the filters of a view, `activeViewId` stays `null`. When two views have the same model, the active one is the one the user loaded.
 - **A view load writes the URL as a user edit does.** With `history: 'push'`, the back button goes back to the URL from before the load. If the URL does not change, the sync writes no entry. Set and multi filters are kept in a view, but the URL cannot hold them. A view that differs only in those filters adds no entry.
 - **A URL apply writes no history.** This holds for `applyUrl`, the apply on create and the back button.
-- **A failed grid write restores `activeViewId`.** The failure goes to `onIssue` as `GRID_ERROR`.
+- **A failed grid write restores the filters and `activeViewId`.** The failure goes to `onIssue` as `GRID_ERROR`.
 - **Deleting is conservative.** If the deleted view is active and the grid still shows it, the grid is cleared. If the user edited the filters, they stay.
 - **Failures go to `onIssue`**, not to `snapshot.issues`. They are `NOT_READY`, `GRID_ERROR`, `VIEW_NOT_FOUND`, `VIEW_NAME_REQUIRED`, `STORAGE_FULL`, `STORAGE_UNAVAILABLE` and `STORAGE_WRITE_FAILED`. `loadView` with an unknown id reads the store again, then reports `VIEW_NOT_FOUND`. After `destroy`, `saveView` and `loadView` report `NOT_READY`, and `deleteView` still deletes from the store.
 

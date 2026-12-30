@@ -162,7 +162,7 @@
   },
   "overrides": {
     "glob": "^14.0.7",
-    "minimatch": "^11.0.10"
+    "minimatch": "^11.0.31"
   },
   "peerDependencies": {
     "ag-grid-community": ">=28.0.0",

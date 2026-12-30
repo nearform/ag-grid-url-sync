@@ -2,14 +2,17 @@
 // no grid, no window. The sync keeps one record and asks these functions what
 // the record means after a call and at each filterChanged.
 
-import type { FilterModel } from './grid-integration.js'
-import type { FilterState } from './types.js'
+import type { FilterModel } from 'ag-grid-community'
+import { stableJson } from './stable-json.js'
 
 /** What a write is. It decides the key form and the history write at the landing. */
 export type WriteKind = 'url' | 'view' | 'restore' | 'app'
 
-/** Per-column values: a FilterState ('url') or an AG Grid model (the others) */
-export type Columns = Readonly<FilterState> | Readonly<FilterModel>
+/**
+ * Per-column values: an AG Grid model. For a 'url' write, it is the URL form
+ * (what a URL of the model decodes to, #225).
+ */
+export type Columns = Readonly<FilterModel>
 
 /**
  * The sync's own latest grid write. It is set before setFilterModel, because
@@ -132,8 +135,10 @@ export function startWrite(own: OwnWrite | null, kind: WriteKind): OwnWrite {
 
 /** After the sync's setFilterModel returns. `landed`: the write is on the grid now. */
 export function settleWrite(own: OwnWrite | null, call: AfterCall): Settled {
-  // The grid threw, so nothing was written
-  if (call.failed) return { own: null, landed: false }
+  // The grid threw. The record is the write of the model from before (#376).
+  if (call.failed) {
+    return { own: own?.phase === 'landed' ? own : null, landed: false }
+  }
 
   // An event inside the call landed it
   if (own?.phase === 'landed') {
@@ -373,17 +378,6 @@ export function takeOver(
  */
 export function modelKey(columns: Columns): string {
   return stableJson(columns)
-}
-
-/** JSON with the keys of each object sorted */
-function stableJson(value: Columns | Columns[string]): string {
-  return JSON.stringify(value, (_key, part) =>
-    part instanceof Object && !Array.isArray(part)
-      ? Object.fromEntries(
-          Object.entries(part).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        )
-      : part
-  )
 }
 
 /**
